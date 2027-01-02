@@ -1,0 +1,7 @@
+{"t": 1798872165.5, "event": "approach loaded", "slots": [["BZM", "IF", ""], ["TAWBA", "TF", "+4200"], ["TAWBA", "PI", "+3400"], ["TAWBA", "CF", "+2700"], ["RW24", "CF", "@1243"], ["", "CA", "+1700"], ["", "VI", ""], ["BZM", "CF", "+4000"], ["BZM", "HM", "+4000"]], "message": "", "shot": "064245_loaded.png"}
+{"t": 1798872166.8, "event": "direct-to the FAF sent", "faf": "TAWBA"}
+{"t": 1798872167.0, "event": "direct-to active", "shot": "064246_dto_active.png"}
+{"t": 1798872458.3, "event": "page action", "action": "grab", "result": "'064738_decision.png'"}
+{"t": 1798872472.5, "event": "page action", "action": "Fly the missed", "result": "('064752_before_fly_missed.png', None)"}
+{"t": 1798872475.8, "event": "page action", "action": "grab", "result": "'064755_after_presses.png'"}
+{"t": 1798872866.8, "event": "page action", "action": "grab", "result": "'065426_hold.png'"}

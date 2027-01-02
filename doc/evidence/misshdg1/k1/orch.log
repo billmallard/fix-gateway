@@ -1,0 +1,102 @@
+952a057f110be883462899eb910dc1aad13ef2d4
+2027-01-02T06:40:48Z submit: {
+ "id": "d4bbf27cdb61",
+ "position": 1,
+ "blocked_now": null
+}
+2027-01-02T06:40:48Z session d4bbf27cdb61
+d4bbf27cdb61
+2027-01-02T06:41:59Z holding
+lock holder started
+2027-01-02T06:42:01Z bench lock held
+gateway pid 481026, tree 952a057f110be883462899eb910dc1aad13ef2d4
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ilcaps": "HDG,TRK,ALT,VS,IAS,PATT,RATT", "fplstate": "0", "gpssrc": "0", "mode": "k1"}
+2027-01-02T06:42:42Z release: {
+ "id": "d4bbf27cdb61",
+ "phase": "holding",
+ "released": true
+}
+2027-01-02T06:42:43Z GO written
+2027-01-02T06:42:43Z state=flying phase=flying | 2027-01-02T06:42:44Z set GPSSRC 0
+2027-01-02T06:42:59Z state=flying phase=flying | 2027-01-02T06:42:47Z page {"t": 1798872167.0, "event": "direct-to active", "shot": "064246_dto_active.png"}
+2027-01-02T06:43:15Z state=flying phase=flying | 2027-01-02T06:43:02Z press ALT
+2027-01-02T06:43:31Z state=flying phase=flying | 2027-01-02T06:43:24Z engine {"t": 1798872204.3, "leg": "4", "phase": "TERM", "wp": "TAWBA", "state": "2", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "", "wpdis": 4
+2027-01-02T06:43:47Z state=flying phase=flying | 2027-01-02T06:43:24Z engine {"t": 1798872204.3, "leg": "4", "phase": "TERM", "wp": "TAWBA", "state": "2", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "", "wpdis": 4
+2027-01-02T06:44:03Z state=flying phase=flying | 2027-01-02T06:43:24Z engine {"t": 1798872204.3, "leg": "4", "phase": "TERM", "wp": "TAWBA", "state": "2", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "", "wpdis": 4
+2027-01-02T06:44:19Z state=flying phase=flying | 2027-01-02T06:43:24Z engine {"t": 1798872204.3, "leg": "4", "phase": "TERM", "wp": "TAWBA", "state": "2", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "", "wpdis": 4
+2027-01-02T06:44:34Z state=flying phase=flying | 2027-01-02T06:44:34Z engine {"t": 1798872274.6, "leg": "4", "phase": "LNAV", "wp": "TAWBA", "state": "2", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "", "wpdis": 1
+2027-01-02T06:44:50Z state=flying phase=flying | 2027-01-02T06:44:34Z engine {"t": 1798872274.6, "leg": "4", "phase": "LNAV", "wp": "TAWBA", "state": "2", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "", "wpdis": 1
+2027-01-02T06:45:06Z state=flying phase=flying | 2027-01-02T06:44:34Z engine {"t": 1798872274.6, "leg": "4", "phase": "LNAV", "wp": "TAWBA", "state": "2", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "", "wpdis": 1
+2027-01-02T06:45:22Z state=flying phase=flying | 2027-01-02T06:44:34Z engine {"t": 1798872274.6, "leg": "4", "phase": "LNAV", "wp": "TAWBA", "state": "2", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "", "wpdis": 1
+2027-01-02T06:45:38Z state=flying phase=flying | 2027-01-02T06:45:31Z engine {"t": 1798872331.6, "leg": "5", "phase": "LNAV", "wp": "RW24", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ TAWBA -> RW
+2027-01-02T06:45:54Z state=flying phase=flying | 2027-01-02T06:45:31Z engine {"t": 1798872331.6, "leg": "5", "phase": "LNAV", "wp": "RW24", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ TAWBA -> RW
+2027-01-02T06:46:09Z state=flying phase=flying | 2027-01-02T06:45:31Z engine {"t": 1798872331.6, "leg": "5", "phase": "LNAV", "wp": "RW24", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ TAWBA -> RW
+2027-01-02T06:46:26Z state=flying phase=flying | 2027-01-02T06:45:31Z engine {"t": 1798872331.6, "leg": "5", "phase": "LNAV", "wp": "RW24", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ TAWBA -> RW
+2027-01-02T06:46:41Z state=flying phase=flying | 2027-01-02T06:45:31Z engine {"t": 1798872331.6, "leg": "5", "phase": "LNAV", "wp": "RW24", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ TAWBA -> RW
+2027-01-02T06:46:57Z state=flying phase=flying | 2027-01-02T06:46:52Z engine {"t": 1798872412.1, "leg": "5", "phase": "LNAV", "wp": "RW24", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ TAWBA -> R
+2027-01-02T06:47:13Z state=flying phase=flying | 2027-01-02T06:46:52Z engine {"t": 1798872412.1, "leg": "5", "phase": "LNAV", "wp": "RW24", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ TAWBA -> R
+2027-01-02T06:47:29Z state=flying phase=flying | 2027-01-02T06:46:52Z engine {"t": 1798872412.1, "leg": "5", "phase": "LNAV", "wp": "RW24", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ TAWBA -> R
+2027-01-02T06:47:45Z state=flying phase=flying | 2027-01-02T06:47:43Z ACTION {"t": 1798872463.28, "since_decision_s": 5.1, "action": "VS rate +700", "state": {"APENG": "True", "APLAT": "GPS", "APVERT": "ALT", "APVERTARM": "", "APALTCAP": "False", "A
+2027-01-02T06:48:01Z state=flying phase=flying | 2027-01-02T06:47:55Z engine {"t": 1798872475.8, "leg": "7", "phase": "HEADING", "wp": "", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "NAV: heading 340", "fplmsg": "
+2027-01-02T06:48:16Z state=flying phase=flying | 2027-01-02T06:48:05Z engine {"t": 1798872485.8, "leg": "7", "phase": "HEADING", "wp": "", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ ALT -> ", "w
+2027-01-02T06:48:32Z state=flying phase=flying | 2027-01-02T06:48:05Z engine {"t": 1798872485.8, "leg": "7", "phase": "HEADING", "wp": "", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ ALT -> ", "w
+2027-01-02T06:48:48Z state=flying phase=flying | 2027-01-02T06:48:05Z engine {"t": 1798872485.8, "leg": "7", "phase": "HEADING", "wp": "", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ ALT -> ", "w
+2027-01-02T06:49:04Z state=flying phase=flying | 2027-01-02T06:48:05Z engine {"t": 1798872485.8, "leg": "7", "phase": "HEADING", "wp": "", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ ALT -> ", "w
+2027-01-02T06:49:20Z state=flying phase=flying | 2027-01-02T06:48:05Z engine {"t": 1798872485.8, "leg": "7", "phase": "HEADING", "wp": "", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ ALT -> ", "w
+2027-01-02T06:49:36Z state=flying phase=flying | 2027-01-02T06:48:05Z engine {"t": 1798872485.8, "leg": "7", "phase": "HEADING", "wp": "", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ ALT -> ", "w
+2027-01-02T06:49:52Z state=flying phase=flying | 2027-01-02T06:48:05Z engine {"t": 1798872485.8, "leg": "7", "phase": "HEADING", "wp": "", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ ALT -> ", "w
+2027-01-02T06:50:07Z state=flying phase=flying | 2027-01-02T06:48:05Z engine {"t": 1798872485.8, "leg": "7", "phase": "HEADING", "wp": "", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ ALT -> ", "w
+2027-01-02T06:50:23Z state=flying phase=flying | 2027-01-02T06:50:20Z engine {"t": 1798872620.8, "leg": "7", "phase": "TERM", "wp": "", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ ALT -> ", "wpdi
+2027-01-02T06:50:39Z state=flying phase=flying | 2027-01-02T06:50:20Z engine {"t": 1798872620.8, "leg": "7", "phase": "TERM", "wp": "", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ ALT -> ", "wpdi
+2027-01-02T06:50:55Z state=flying phase=flying | 2027-01-02T06:50:55Z engine {"t": 1798872655.0, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ HDG 340 -> B
+2027-01-02T06:51:11Z state=flying phase=flying | 2027-01-02T06:50:55Z engine {"t": 1798872655.0, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "VS", "msg": "", "fplmsg": "SEQ HDG 340 -> B
+2027-01-02T06:51:27Z state=flying phase=flying | 2027-01-02T06:51:15Z engine {"t": 1798872675.5, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ HDG 340 -> 
+2027-01-02T06:51:43Z state=flying phase=flying | 2027-01-02T06:51:15Z engine {"t": 1798872675.5, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ HDG 340 -> 
+2027-01-02T06:51:59Z state=flying phase=flying | 2027-01-02T06:51:15Z engine {"t": 1798872675.5, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ HDG 340 -> 
+2027-01-02T06:52:14Z state=flying phase=flying | 2027-01-02T06:51:15Z engine {"t": 1798872675.5, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ HDG 340 -> 
+2027-01-02T06:52:30Z state=flying phase=flying | 2027-01-02T06:51:15Z engine {"t": 1798872675.5, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ HDG 340 -> 
+2027-01-02T06:52:46Z state=flying phase=flying | 2027-01-02T06:51:15Z engine {"t": 1798872675.5, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ HDG 340 -> 
+2027-01-02T06:53:02Z state=flying phase=flying | 2027-01-02T06:51:15Z engine {"t": 1798872675.5, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ HDG 340 -> 
+2027-01-02T06:53:18Z state=flying phase=flying | 2027-01-02T06:51:15Z engine {"t": 1798872675.5, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ HDG 340 -> 
+2027-01-02T06:53:34Z state=flying phase=flying | 2027-01-02T06:51:15Z engine {"t": 1798872675.5, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ HDG 340 -> 
+2027-01-02T06:53:50Z state=flying phase=flying | 2027-01-02T06:51:15Z engine {"t": 1798872675.5, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ HDG 340 -> 
+2027-01-02T06:54:06Z state=flying phase=flying | 2027-01-02T06:51:15Z engine {"t": 1798872675.5, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ HDG 340 -> 
+2027-01-02T06:54:22Z state=flying phase=flying | 2027-01-02T06:51:15Z engine {"t": 1798872675.5, "leg": "8", "phase": "TERM", "wp": "BZM", "state": "1", "suspmap": "0", "lat": "GPS", "latarm": "", "vert": "ALT", "msg": "", "fplmsg": "SEQ HDG 340 -> 
+2027-01-02T06:54:38Z state=flying phase=flying | 2027-01-02T06:54:26Z page {"t": 1798872866.8, "event": "page action", "action": "grab", "result": "'065426_hold.png'"}
+2027-01-02T06:54:54Z state=flying phase=flying | 2027-01-02T06:54:26Z page {"t": 1798872866.8, "event": "page action", "action": "grab", "result": "'065426_hold.png'"}
+2027-01-02T06:55:10Z state=flying phase=flying | 2027-01-02T06:54:26Z page {"t": 1798872866.8, "event": "page action", "action": "grab", "result": "'065426_hold.png'"}
+2027-01-02T06:55:25Z state=flying phase=flying | 2027-01-02T06:54:26Z page {"t": 1798872866.8, "event": "page action", "action": "grab", "result": "'065426_hold.png'"}
+2027-01-02T06:55:41Z state=flying phase=flying | 2027-01-02T06:55:29Z record {'t': 1798872929.15, 'step': 'end', 'result': 'FINISHED', 'air': {'pitch': -1.21, 'roll': -17.58, 'hdg_mag': 60.38, 'ias': 178.78, 'alt': 4000.31, 'trim': -0.17, 'servos': 
+2027-01-02T06:55:41Z flight done: ending the session
+2027-01-02T06:55:41Z cancel: {
+ "id": "d4bbf27cdb61",
+ "state": "flying"
+}
+2027-01-02T06:55:42Z final: {
+ "id": "d4bbf27cdb61",
+ "requester": "AVIONICS",
+ "issue": "AER-9630",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\8f87eb79-misshdg1-khky-i24.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2880.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": false,
+ "submitted": "2027-01-02T06:40:47+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20270102T064050Z-misshdg1-khky-i24",
+ "result": null,
+ "blocked": null,
+ "started": "2027-01-02T06:40:50+00:00"
+}
+gateway stopped
+flythrough:
+2027-01-02T06:55:48Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9630/k1

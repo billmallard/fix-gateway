@@ -1872,7 +1872,7 @@ FPLCDI: {units: '', writers: [flightplan], readers: {compute: 'optional: select 
 FPLCMD: {units: '', kind: command, pyefis: [pyefis/flightplan, pyefis/instruments/hsi], sim: [demo, xplane]}
 FPLCMDACK: {units: '', writers: [flightplan]}
 FPLCOUNT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional, fpl_exchange: 'optional: the loaded plan, offered to the EFB', xplane: 'optional: present, or the crossfill is off (crossfill.py)'}, handoff: 'staging: FPLSEQ, written last'}
-FPLCRS: {units: deg, writers: [flightplan], readers: {compute: 'optional: select GPSCRS'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSCRS'}}
+FPLCRS: {units: deg, writers: [flightplan], readers: {compute: 'optional: select GPSCRS'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSCRS'}, handoff: 'staging: FPLPHASE, which leaves HEADING only after the next course and cross-track are written (MISSHDG1)'}
 FPLDBCYC: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional, xplane: 'optional: the CYCLE line of the plan sent to X-Plane, else the sim''s own (crossfill.py)'}, handoff: 'staging: FPLSEQ, written last'}
 FPLDESTDIS: {units: nM, writers: [flightplan], readers: {fuel: 'requires: FUELDEST, the miles charged at the basis''s fuel per nm (FUELRING2)'}, on_invalid: {fuel: 'flags_output: FUELDEST carries its flags, and fails while it was never written'}}
 FPLDESTETE: {units: s, writers: [flightplan]}
@@ -2293,7 +2293,7 @@ FPLINTMON: {units: '', writers: [flightplan]}
 FPLLDSEQ: {units: '', writers: [flightplan], readers: {fpl_exchange: 'optional: the loaded plan, offered to the EFB', xplane: 'optional: a new value sends the loaded plan to X-Plane (crossfill.py)'}}
 FPLMSG: {units: '', writers: [flightplan]}
 FPLNAME: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional, fpl_exchange: 'optional: the loaded plan, offered to the EFB'}, handoff: 'staging: FPLSEQ, written last'}
-FPLPHASE: {units: '', writers: [flightplan], readers: {fuel: 'requires: FUELDEST, failed in VECTORS, where the engine zeroes FPLDESTDIS', guidance: 'optional: names VECTORS in NAV''s SUSP message'}, on_invalid: {fuel: 'uses_value: the engine writes it unflagged; never written, FPLDESTDIS is never written either and FUELDEST fails', guidance: 'ignores: the message says SUSP'}}
+FPLPHASE: {units: '', writers: [flightplan], readers: {fuel: 'requires: FUELDEST, failed in VECTORS, where the engine zeroes FPLDESTDIS; HEADING counts as a plan, and in the missed FPLDESTDIS already fails (AER-8050), so FUELDEST does not change', guidance: 'requires: HEADING, a coded heading leg NAV flies as HDG at GPSCRS (MISSHDG1), read before and after the course keys, and flown and said only once GPSCRS reads the same on two cycles, the last target held for a cycle that differs; VECTORS names NAV''s SUSP message'}, on_invalid: {fuel: 'uses_value: the engine writes it unflagged; never written, FPLDESTDIS is never written either and FUELDEST fails', guidance: 'ignores: no heading leg is flown, and XTRACK is failed on one, so NAV is lost there; the SUSP message says SUSP'}}
 FPLREMDIS: {units: nM, writers: [flightplan]}
 FPLREMETE: {units: s, writers: [flightplan]}
 FPLRTE: {units: '', writers: [fpl_exchange], handoff: 'staging: FPLRTESEQ, written last'}
@@ -3206,13 +3206,13 @@ FPLSEQ: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan
 FPLSTATE: {units: '', writers: [flightplan], readers: {fuel: 'requires: FUELDEST, failed with no active plan (0 NONE)', guidance: 'requires: NAV only on an active LEG or DIRECT, or the MAP''s suspend (FPLSUSPMAP 1); any other SUSP, OBS and NONE refuse or drop it (4.5)'}, on_invalid: {fuel: 'uses_value: the engine writes it unflagged; never written, FPLDESTDIS is never written either and FUELDEST fails', guidance: 'withholds: NAV refused, or dropped to ROL wings level, "no GPS guidance"'}}
 FPLSUSPMAP: {units: '', writers: [flightplan], readers: {guidance: 'optional: 1 lets NAV fly the MAP''s suspend and its FROM (GOMISS3, 4.5)'}, on_invalid: {guidance: 'withholds: old, bad or never written, the MAP''s suspend refuses or drops NAV as any SUSP does'}}
 FPLTF: {units: '', writers: [flightplan], readers: {compute: 'optional: select GPSTF'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSTF'}}
-FPLTURN: {units: '', writers: [flightplan]}
+FPLTURN: {units: '', writers: [flightplan], readers: {guidance: 'requires: on a heading leg, the coded turn NAV flies while it is owed (MISSHDG1)'}, on_invalid: {guidance: 'withholds: on a heading leg NAV is refused or dropped, never turned the short way'}, handoff: 'staging: FPLPHASE, which rises to HEADING only after FPLTURN is written (MISSHDG1)'}
 FPLVDEV: {units: ft, writers: [flightplan]}
 FPLVDEVFS: {units: ft, writers: [flightplan]}
 FPLVDEVV: {units: '', writers: [flightplan]}
 FPLVFLGC: {units: '', writers: [flightplan]}
 FPLVMODE: {units: '', writers: [flightplan]}
-FPLXTK: {units: nM, writers: [flightplan], readers: {compute: 'optional: select XTRACK'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to XTRACK'}}
+FPLXTK: {units: nM, writers: [flightplan], readers: {compute: 'optional: select XTRACK'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to XTRACK'}, handoff: 'staging: FPLPHASE, which leaves HEADING only after the next course and cross-track are written (MISSHDG1)'}
 FTIME: {units: '', writers: [canfix]}
 FUELCMD: {units: '', kind: command, pyefis: [pyefis/instruments/fuel_computer], readers: {fuel: 'requires: the fuel load and its confirmation come only from it (doc/fuel_computer.md section 3)'}, on_invalid: {fuel: 'ignores: a line is acted on once per write, on the leader; a flag change alone is not a command (CMDREPLAY1)'}}
 FUELCMDACK: {units: '', writers: [fuel]}

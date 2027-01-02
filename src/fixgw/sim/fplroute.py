@@ -89,10 +89,12 @@ def _alt_field(desc, alt1, alt2):
     raise ValueError(f"altitude description {desc!r}: not encoded")
 
 
-def procedure_slots(cifp, airport, approach, transition, magvar_deg, ca_point_nm=2.0):
+def procedure_slots(cifp, airport, approach, transition, magvar_deg, ca_point_nm=2.0, hold_speed_kt=None):
     """(slots, segments) for ``approach`` via ``transition``. Each slot is a
     dict of the 14 ``FPLf*`` fields; each segment a dict of the six
-    ``FPLS<k>*`` fields."""
+    ``FPLS<k>*`` fields. A time-coded hold is refused unless
+    ``hold_speed_kt`` is given, and then converted at it, as pyEfis's
+    ``proc_load`` converts it (90 kt there)."""
     raw = cifp.approach_legs(airport, approach)
     trans = [r for r in raw if r.route_type == "A" and r.transition == transition]
     final = [r for r in raw if r.route_type != "A"]
@@ -123,10 +125,20 @@ def procedure_slots(cifp, airport, approach, transition, magvar_deg, ca_point_nm
                 prev = next(s for s in reversed(slots) if s["ID"])
                 true_course = refnav.wrap360(r.course_mag - magvar_deg)
                 slot["LAT"], slot["LON"] = refnav.direct(prev["LAT"], prev["LON"], true_course, ca_point_nm)
+            elif not r.fix and r.course_mag is not None and slots:
+                # A heading leg (VA, VI, VM), placed as pyEfis places it:
+                # on its course from the slot before it (MISSHDG1).
+                prev = slots[-1]
+                true_course = refnav.wrap360(r.course_mag - magvar_deg)
+                slot["LAT"], slot["LON"] = refnav.direct(prev["LAT"], prev["LON"], true_course, ca_point_nm)
             if r.path_term == "HM":
                 if r.dist_or_time.startswith("T"):
-                    raise ValueError("time-coded hold: leg length needs a speed, not encoded yet")
-                slot["DST"] = int(r.dist_or_time) / 10.0
+                    if hold_speed_kt is None:
+                        raise ValueError("time-coded hold: leg length needs a speed, not encoded yet")
+                    # pyEfis's hold.minutes_to_nm: the minutes at hold_speed_kt.
+                    slot["DST"] = round(int(r.dist_or_time[1:]) / 10.0 * hold_speed_kt / 60.0, 2)
+                else:
+                    slot["DST"] = int(r.dist_or_time) / 10.0
             if r.flyover:
                 slot["FLAGS"] |= FLAG_FLYOVER
             if r.is_iaf and part == "A":

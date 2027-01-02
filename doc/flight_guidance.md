@@ -726,6 +726,14 @@ Stage 2, built in SITLNAV1 (fix-gateway#595).
   NAV press made late after Fly the missed armed on a turn it was no longer closing on and waited
   (GOMISS1 n1). The pilot's `SUSP` and vectors are still a loss, and HDG takes over at a press
   (hazards GM-2, GM-3).
+- **A coded heading in the missed approach is flown** (MISSHDG1, fix-gateway#899). Bill flew the
+  KHKY ILS RWY 24 missed on 2026-12-31: climb to 1,700 ft, turn right heading 340, join 094 to
+  BZM, hold. The engine stopped at the heading leg (`VECTORS`, NAV dropped to wings level, the
+  plan never moved on), and GPS was coupled again about four and a half minutes after the climb
+  began. In cycle 2613, 1,130 of 10,165 missed approaches, at 426 airports, contain a heading leg,
+  and 1,121 of the 1,134 such legs are a `VI` followed by a `CF`. Guardrail 4 ("the box never
+  invents a heading") was written for legs that end on ATC's word. This heading, and its end,
+  are coded. Section 4.5.1 is the design.
 - **Which navigator: decision D4.** The guidance computer reads the `GPSSRC` select outputs
   (`GPSCRS`, `XTRACK`), not `FPL*` directly, so NAV follows whichever navigator the HSI shows
   (`doc/flightplan_keys.md`, "GPSSRC"). With `GPSSRC` 0 it has the engine's arc and next-leg
@@ -769,6 +777,113 @@ Stage 2, built in SITLNAV1 (fix-gateway#595).
   to 60 s, because without DME it cannot be told from a lost signal there, and `APMSG` says
   "NAV1 flagged: holding course" while any flag is flown through (Safety and Compliance,
   AER-9200). Localizer and glideslope stay with the coupled approaches of section 12.
+
+#### 4.5.1 Heading legs in the missed approach (MISSHDG1; Safety and Compliance reviews this section)
+
+**Which legs.** A `VI` (heading to an intercept), or a `VA` (heading to an altitude) whose
+altitude the engine can read, in a missed-approach segment (`FPLSkKIND` 5), followed by a `CF`,
+with a turn direction of `L`, `R`, none or `E` (either). Every other vector leg stays `VECTORS`
+as before: a `VM` or `FM` (they end on ATC's word), a heading leg followed by anything other than
+a `CF`, and every heading leg outside a missed approach. SIDs are a later item if Bill wants them.
+
+**What the engine publishes** (`doc/plugins/flightplan.md`, "Heading legs"). `FPLPHASE` is
+`HEADING` and `FPLSTATE` stays `LEG`. `FPLCRS` is the coded heading, magnetic, and stays good.
+The cross-track, needle, TO/FROM and distances are flagged failed, because there is no path to
+deviate from. The slot's position is only a point on the heading, so `WPLAT`/`WPLON` and the
+FROM point are flagged failed too. `FPLTURN` is the coded turn direction while that turn is owed:
+from the start of the leg until the track is within the short way of the heading, that is, less
+than 150 deg the coded way round or less than 30 deg past it. After that it reads `""` for the
+rest of the leg, also across a restart. A drift or an overshoot past the heading is never read as
+a 330 deg turn.
+
+**What NAV does.** On `FPLPHASE` `HEADING` NAV sends the inner loop `HDG` at `GPSCRS` made true,
+through `laws.heading_to_fly` with `FPLTURN`'s direction, as HDG turns a bug turned past 180 deg
+(4.3). `APLAT` stays `GPS`, and `APMSG` says "NAV: heading 340" once per heading leg, never over
+another message. The wording on the FMA and the HSI is MISSHDG2's: a display reads `FPLPHASE`
+`HEADING` and `FPLCRS`, and reconstructs nothing. A NAV press during a heading leg engages at
+once, because there is no path to arm on. An armed NAV stays armed and does not capture a heading
+leg, so a pilot flying HDG with NAV armed is never turned onto the coded heading without a press.
+The lateral monitor (7.2) judges the heading flown against the heading, not the track, so a
+crosswind's drift is not read as a mistrack. NAV requires `FPLTURN` on a heading leg: old, bad or
+never written, NAV is refused or dropped ("no coded turn"), never turned the short way. The
+engine writes `FPLTURN` before `FPLPHASE` rises to `HEADING`, and lets `FPLPHASE` leave `HEADING`
+only after the next course and cross-track are written; NAV reads `FPLPHASE` before and after the
+course keys, as it reads `FPLSUSPMAP` (Architecture, AER-9639). Since no order of these writes
+makes the switch atomic, a read across an edge can pair `HEADING` with the climb's course on the
+way in or the next course on the way out: NAV flies and says a heading only once `GPSCRS` has
+read the same, within 0.5 deg, on two cycles running, and holds its last target for a cycle that
+differs (Architecture, #908). That costs one or two 10 Hz cycles at each edge. With no `FPLTURN` in the database
+every heading leg stays `VECTORS`.
+
+**Where the leg ends.** A `VA` ends at its altitude, as a `CA` does, and the `CF` is then flown
+from wherever the aircraft is. A `VI` ends where its track meets the `CF`'s course:
+
+- The engine predicts where the track meets the course from the ground track (`TRACK`), once
+  the track has held within 2 deg for 3 s and within 30 deg of the heading: the heading is then
+  being flown, and the wind is in the track. A track that is never that quiet (chop, a loose
+  heading hold, a drift over 30 deg) is judged from its mean once it has settled: the circular
+  means of the two halves of the last 10 s within 5 deg of each other, which a turn at 3 deg/s
+  never is. Before either, while the aircraft is still turning to the heading, the prediction is
+  along the heading and can only start the turn onto the course. It never judges a failure.
+- **The bound** (Safety and Compliance, AER-9651, R1). A heading that will not meet its course
+  is judged within 10 s of its track settling, however it wobbles. And whatever the track does,
+  120 s into the heading leg's hold (the turn to the heading done), a leg that has not closed on
+  its course over the last 20 s is judged diverging. Nothing holds a heading past the course
+  coupled and unannounced.
+- The turn onto the course is a fly-by turn at the point the track meets it, with the lead any
+  fly-by turn takes (`turn_anticipation_nm` at the 15 deg nominal bank, and the roll-in lead,
+  ROLLIN1), at any intercept angle up to 160 deg. `MAX_FLYBY_TURN_DEG` is a limit on turns at a
+  fix. Flown over instead, a 125 deg intercept at 130 kt overshot the course by 0.9 nm. From turn
+  start the leg is a line along the track to that point, the course is the `CF`'s, and the needle
+  is measured from the turn's arc, as at any fly-by fix (AER-4715). NAV is then flying a track
+  again, and the leg sequences at the turn's bisector.
+- The leg also ends at once if the aircraft crosses the course, whatever the angle, or is within
+  0.3 nm of it on an intercept of 45 deg or less. This covers the 35 `VI` legs in cycle 2613 that
+  are within 5 deg of their course, most straight on from the runway (KABE ILS 06: heading 063,
+  then 063 to MUDRE). NAV's intercept there is at most 23 deg at 130 kt.
+
+**When the heading will not meet the course** the leg becomes `VECTORS` as before: `FPLSTATE`
+`SUSP`, NAV drops to wings level with `APMSG` "NAV lost: VECTORS", and `FPLMSG` says why, e.g.
+"HDG 340 NO INTERCEPT BZM: PAST FIX". The reasons are: past the fix (the track meets the course
+beyond it, or the aircraft reaches the course beyond it); diverging (the track is parallel to
+the course or leads away from it); too wide (past 160 deg); or a wrong turn (the turn onto the
+course is not the `CF`'s coded direction). Only reaching the course past its fix is judged at
+once; the rest wait for a judged track, steady or settled, within the bound above. Being abeam-past the fix is not itself a failure: on an
+intercept over 90 deg the track runs back along the course as it closes, and KHSA ILS RWY 18's
+heading leg starts 4 nm past STENN's abeam and meets its course 2 nm before STENN. Nothing is sequenced or turned
+on a guess. The engine latches the state for the leg, across a restart, until the pilot acts.
+The pilot's ways out are those of any vector leg: HDG, activating a leg (the `CF` is then an
+intercept of its course), or RESUME, which does the same.
+
+**Hazards.** Proposed rows, for Safety and Compliance's review on the MISSHDG1 PR. Severities are
+theirs, and are provisional like section 14's. Safety and Compliance's proposal (AER-9651): HL-1
+Haz (as AP-2's wrong-way turn; a missed approach's turn side is its protected side); HL-2 Haz
+until the bound's tests land, then Maj once announced (`VECTORS`, "NAV lost", `FPLMSG`); HL-3 Maj
+(bounded by the needle); HL-4 Maj (AP-5's misleading cue); HL-5 Maj. The closed-loop tests are
+`tests/plugins/guidance/test_nav_heading_leg.py` (KHKY ILS RWY 24 and KHSA ILS RWY 18 from cycle
+2613, 80, 130 and 180 kt, calm and 25 kt across the heading from each side, through the guidance
+computer and the stand-in inner loop) and `tests/plugins/flightplan/test_heading_leg.py` (the
+engine alone).
+
+| Row | Failure | Mechanisms | Mitigation here | Test |
+|---|---|---|---|---|
+| HL-1 | Turn the wrong way to the heading | Coded direction lost or not read; a turn of about 180 deg flown the short way; an engage mid-leg after the pilot has turned past the heading, turned all the way round. Residual: on an unsteady track a crossing of the course sequences without the too-wide and wrong-turn checks (only past-the-fix); the aircraft is then on the coded course, so it is a wide or wrong-way turn onto the course, not off it, and the bound above narrows it | `FPLTURN` carries the coded direction while the turn is owed, and NAV flies it as HDG flies a long-way bug; a turn that is done is never owed again, also after a restart; an unreadable direction leaves the leg `VECTORS`; NAV requires `FPLTURN` | KHSA's coded left turn of 172 deg in every matrix case; `test_a_coded_turn_the_long_way_is_owed_until_the_short_way_is_the_coded_way`; `test_a_drift_past_the_heading_is_not_a_turn_owed`; `test_a_heading_leg_with_an_unreadable_turn_stays_vectors` |
+| HL-2 | Heading held past the course | The intercept point mispredicted (wind, a wrong track); a cycle that jumps across the course; the turn lead missed; **the track never quiet** (turbulence, a loose heading hold); **a drift over 30 deg**; a `VA` whose altitude has failed (`alt_ft` None) never ends, the same as a `CA` on `dev`, so no change is owed here | The prediction is from the judged ground track; the leg ends at once on a crossing; the bound above (judged within 10 s of settling, and the 120 s not-closing backstop); at a failure the leg is `VECTORS`, NAV drops with `APMSG`, and `FPLMSG` says why | the matrix (the course joined in every case); `test_crossing_the_course_ends_the_leg_at_once`; `test_a_wobbling_diverging_track_is_judged_within_the_settling_time`; `test_a_settled_track_drifting_over_30_deg_is_judged`; `test_a_leg_never_judged_and_not_closing_is_ended_by_the_backstop`; `test_a_track_still_turning_is_never_judged` (no verdict mid-turn); `test_diverging_is_judged_only_on_a_steady_track` credits only that the verdict is not early |
+| HL-3 | Missed intercept: overshoot, or the course joined past its fix | A wide intercept flown over; a fast turn with too little lead; the track meeting the course beyond the fix; a turn onto the course started on the heading-only prediction, before the track is judged (the wind not yet in it) | Fly-by at any intercept up to 160 deg with the engine's turn lead; past the fix, or too wide, it does not join and says so | the matrix (worst needle after the capture, below the table); `test_past_the_fix_it_says_so_and_goes_vectors` |
+| HL-4 | A heading leg where the procedure has none, or the wrong leg flown | A `VM`/`FM` or a SID heading treated as a heading leg | Only `VI`/`VA` then `CF`, in a missed segment | `test_vm_and_fm_in_the_missed_still_give_no_guidance`; `test_a_heading_leg_not_followed_by_a_cf_stays_vectors`; `test_a_heading_leg_outside_a_missed_approach_stays_vectors` |
+| HL-5 | The pilot cannot take over | NAV re-engaging on its own; an armed NAV turning the aircraft | HDG and a leg activation work as before; an armed NAV never captures a heading leg | `test_hdg_takes_over_on_the_heading_leg`; `test_armed_nav_does_not_capture_a_heading_leg` |
+
+**The matrix's results** (the worst needle, as a fraction of TERM's 1.0 nm full scale, from the
+turn onto the course to the hold; every other case reached the hold with NAV never lost and no
+leg activated). KHKY: 0.10, 0.10 and 0.27 at 80 kt (calm, and 25 kt across from each side); 0.23,
+0.38, 0.07 at 130 kt; 0.62, 0.77, 0.47 at 180 kt. KHSA: 0.10 and 0.10 at 80 kt calm and 25 kt
+from the west; 0.22, 0.04, 0.38 at 130 kt; 0.61, 0.46, 0.76 at 180 kt. KHSA at 80 kt in 25 kt
+from the east does not meet STENN's course before STENN (the test's own geometry agrees): the
+engine says "HDG 010 NO INTERCEPT STENN: PAST FIX" and NAV drops. The values over 0.5, all at
+180 kt, are NAV's law cutting inside the turn's arc: it banks to 25 deg while the arc is sized at
+the engine's 15 deg, as on any fly-by turn of that size and speed. It is not an overshoot.
+A turn onto the course that ends past the course's fix (KHSA at 130 kt, 25 kt from the east)
+sequences that fix in the same cycle, so the course leg never reads FROM.
 
 ### 4.6 LVL
 
