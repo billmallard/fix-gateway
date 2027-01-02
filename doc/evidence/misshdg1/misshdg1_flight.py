@@ -193,6 +193,11 @@ def main():
 
         def preflight(self):
             Flight.preflight(self)
+            if a.netfix_port != 3490:
+                # A private gateway (MISSHDG1): no pyEfis HSI writes GPSSRC
+                # there, and compute's GPS selects need it written.
+                self.set("GPSSRC", 0)
+                time.sleep(1.0)
             self.log("preflight: GPSSRC", self.bus.get("GPSSRC"), "FPLSTATE", self.bus.get("FPLSTATE"))
 
         def reengage(self, where):
@@ -476,7 +481,11 @@ def main():
                         return
                     w._open_dto_page()
                     w._select_dto_tab("FPL")
-                    w._dto_select_fpl(ids.index(apr["faf"]))
+                    # The FAF's own slot: a transition can name the fix more
+                    # than once (KHKY via BZM: TAWBA TF, PI, then the FAF's CF).
+                    faf_at = [i for i, x in enumerate(w._plan.waypoints)
+                              if x.id == apr["faf"] and getattr(x, "role", "") == "faf"]
+                    w._dto_select_fpl(faf_at[0] if faf_at else ids.index(apr["faf"]))
                     grab(w, "dto_page")
                     w._dto_activate()
                     ev("direct-to the FAF sent", faf=apr["faf"])
