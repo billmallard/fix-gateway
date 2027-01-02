@@ -40,6 +40,7 @@ Side A is offered AP only after the release (no altitude datum in the
 paused hold, XPAPOFF1), so its offer is waited for after GO.
 """
 import argparse
+import collections
 import json
 import math
 import os
@@ -65,6 +66,9 @@ THROTTLE = 0.60             # both sides (0.75 took SITL's ALT into the overspee
 iloop2_flight.THROTTLE = THROTTLE
 PORTS = (("A", "ardupilot", 3490), ("B", "core", 3492))
 SETTLE_S = 10.0
+STEADY_S, STEADY_FPM = 2.0, 150.0   # the hand-over waits for the VS to hold within this
+RAMP_S = 1.5                        # the hand ramps out over this once the box has the servos
+HANDOVER_MAX_S = 45.0
 OV_JOY = "sim/operation/override/override_joystick"
 YOKE_P = "sim/joystick/yoke_pitch_ratio"
 YOKE_R = "sim/joystick/yoke_roll_ratio"
@@ -140,6 +144,60 @@ class Side(iloop2_flight.Side):
                 s.dref(OV_JOY, 0)
         return target
 
+    def handover(self, pitch_to, yoke0, ready, taken, settle_s=SETTLE_S):
+        """The no-gap hand-over to the box (l2: a 2 s gap between letting go
+        and the servo entry dropped the nose to -6.7 deg, and the core let
+        go "Air data lost" in the transient). The yoke starts where the last
+        controller left it (``yoke0``) and holds ``pitch_to`` by a P-I-D loop,
+        so a standing force does not droop it. After ``settle_s``, once the
+        vertical speed has been steady for ``STEADY_S`` and ``ready()`` holds,
+        AP is pressed while the hand still holds; once ``taken()`` (the
+        box's servo entry on), the yoke is ramped out over ``RAMP_S``.
+        Returns (pressed_after_s, taken_after_s)."""
+        s = self.sim
+        t0 = time.time()
+        trim_p, prev, t_prev = float(yoke0), None, None
+        vs_hist = collections.deque()
+        pressed = got = None
+        ramp_at = None
+        try:
+            while True:
+                v = self.v()
+                now = time.time()
+                p, r = v.get("pitch", 0.0), v.get("roll", 0.0)
+                dt = 0.0 if prev is None else max(now - t_prev, 1e-3)
+                q, pr = (0.0, 0.0) if prev is None else ((p - prev[0]) / dt, (r - prev[1]) / dt)
+                prev, t_prev = (p, r), now
+                err = p - pitch_to
+                if ramp_at is None:
+                    trim_p = max(-0.4, min(0.4, trim_p - 0.01 * err * dt))
+                scale = 1.0 if ramp_at is None else max(0.0, 1.0 - (now - ramp_at) / RAMP_S)
+                s.dref(OV_JOY, 1)
+                s.dref(YOKE_P, scale * max(-0.5, min(0.5, trim_p - 0.03 * err - 0.03 * q)))
+                s.dref(YOKE_R, scale * max(-0.3, min(0.3, -0.015 * r - 0.01 * pr)))
+                vs_hist.append((now, self.vs(v)))
+                while vs_hist[0][0] < now - STEADY_S:
+                    vs_hist.popleft()
+                steady = (now - t0 >= settle_s and vs_hist[-1][0] - vs_hist[0][0] >= STEADY_S - 0.2
+                          and max(x for _t, x in vs_hist) - min(x for _t, x in vs_hist) < STEADY_FPM)
+                if pressed is None and steady and ready():
+                    self.press("AP")
+                    pressed = round(now - t0, 1)
+                if pressed is not None and got is None and taken():
+                    got = round(now - t0, 1)
+                    ramp_at = now
+                if ramp_at is not None and scale <= 0.0:
+                    break
+                if now - t0 > HANDOVER_MAX_S:
+                    raise Abort("no hand-over in %.0f s (pressed %s, taken %s)" % (HANDOVER_MAX_S, pressed, got))
+                time.sleep(0.05)
+        finally:
+            for _ in range(3):
+                s.dref(YOKE_P, 0.0)
+                s.dref(YOKE_R, 0.0)
+                s.dref(OV_JOY, 0)
+        return pressed, got
+
     def limit(self):
         tas = self.num("TAS")
         return bank_limit(tas if tas else 140.0)
@@ -149,9 +207,29 @@ class Side(iloop2_flight.Side):
         return self.wait(lambda: abs(self.v().get("roll", 0.0)) >= lim - 1.0, limit_s, what)
 
     # ---- the steps ---------------------------------------------------------
+    def engage_box(self, pitch_to, yoke0):
+        """Side B: AP onto the box with no gap (``handover``)."""
+        self.tag("engage")
+        if self.wait(lambda: "AP" in (self.bus.get("APCAPS") or "").split(","), 90.0,
+                     "AP offered") is None:
+            raise Abort("AP never offered: %s" % self.state())
+        pressed, got = self.handover(
+            pitch_to, yoke0,
+            ready=lambda: "AP" in (self.bus.get("APCAPS") or "").split(","),
+            taken=lambda: self.v().get("ov_ap", 0) > 0.5 and self.bus.get("APENG") == "True")
+        self.record("engage", pressed_after_s=pressed, taken_after_s=got, yoke_pitch=round(pitch_to, 1),
+                    yoke0=round(yoke0, 3), apcaps=self.bus.get("APCAPS"), ilcaps=self.bus.get("ILCAPS"))
+        if self.bus.get("APENG") != "True":
+            raise Abort("AP did not stay engaged: %s" % self.state())
+        self.hold(3.0)
+        self.press("ALT")
+        self.wait(lambda: self.bus.get("APVERT") == "ALT", 5.0, "ALT taken")
+        self.hold(10.0)
+
     def engage(self, pitch_to=None):
         """The yoke held, then let go and AP pressed in the same pass, once
-        AP has been offered for 2 s without a break (SITLBENCH1's xp4)."""
+        AP has been offered for 2 s without a break (SITLBENCH1's xp4). Side
+        A's, at the air start: ArduPlane takes the clutch within a cycle."""
         self.tag("engage")
         if self.wait(lambda: "AP" in (self.bus.get("APCAPS") or "").split(","), 90.0,
                      "AP offered") is None:
@@ -282,8 +360,10 @@ class Side(iloop2_flight.Side):
         self.tag(step)
         self.press(verb)
         off = self.wait(lambda: self.bus.get("APENG") == "False", 5.0, "disengaged")
-        out = self.wait(lambda: self.v().get("ov_joy", 1) < 0.5, 5.0, "the clutch out")
-        self.record(step, verb=verb, disengaged_after_s=off, clutch_out_after_s=out)
+        # Not waiting for the clutch: side B's hand starts at once, and its
+        # 20 Hz override_joystick writes outlast the relay's one release
+        # write (l2: the nose fell fastest in the clutch's 0.5 s).
+        self.record(step, verb=verb, disengaged_after_s=off)
 
     def steps(self, short=False):
         if short:
@@ -297,9 +377,12 @@ class Side(iloop2_flight.Side):
         self.nav()
         self.alt_hold(ALT_END_S)
 
-    def fly_side(self, short=False, pitch_to=None):
+    def fly_side(self, short=False, pitch_to=None, yoke0=None):
         try:
-            self.engage(pitch_to)
+            if self.name == "B":
+                self.engage_box(-3.0 if pitch_to is None else pitch_to, yoke0 or 0.0)
+            else:
+                self.engage(pitch_to)
             self.steps(short)
             self.record("end", result="FINISHED")
             return True
@@ -399,7 +482,7 @@ def main():
     if v.get("ov_joy", 0) > 0.5:
         sim.dref(OV_JOY, 0)     # it can read 1 in the hold with the clutch out (XPAPOFF1)
     result = {"throttle_axis": round(thr0, 3), "held": held}
-    pitch_at_handover = None
+    pitch_at_handover = yoke_at_handover = None
     try:
         if A is not None and not stopped():
             if not a.no_service:
@@ -407,10 +490,12 @@ def main():
                 result["bridge_open_after_s"] = ok
             result["A"] = A.fly_side(a.short, pitch_to=-3.0)
             if A.bus.get("APENG") == "True":
-                pitch_at_handover = A.v().get("pitch", 0.0)
+                v = A.v()
+                pitch_at_handover, yoke_at_handover = v.get("pitch", 0.0), v.get("yoke_p", 0.0)
                 A.disconnect("disc", "DISC")
         if B is not None and not stopped():
-            result["B"] = B.fly_side(a.short, pitch_to=pitch_at_handover if A is not None else -3.0)
+            result["B"] = B.fly_side(a.short, pitch_to=pitch_at_handover if A is not None else -3.0,
+                                     yoke0=yoke_at_handover)
             if B.bus.get("APENG") == "True":
                 B.disconnect("disc", "DISC")
     except Abort as e:

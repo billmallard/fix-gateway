@@ -387,3 +387,73 @@ def test_the_box_writes_its_keys_by_literal_name():
     src = inspect.getsource(host)
     for key in inner_loop.STATE_KEYS:
         assert 'w("%s"' % key in src, key
+
+
+def test_engaged_while_the_yoke_holds_the_trim_the_core_takes_it_over(flight):
+    """The core's trim integrators start from the surface flown, servo plus
+    yoke, where X-Plane adds them. X-Plane's servos read 0 while the pilot's
+    yoke holds the trim aileron; seeded from the servo alone, the core flew
+    the bank 0.87 deg off its command after the hand let go, decaying over
+    the roll trim's 50 s (ILOOP4's session l4, as AERO traced it)."""
+    from tests.sr22_surface import L_DA
+    f = flight()
+    trim = -0.03
+    f.il.air.l_0 = -L_DA * trim             # the airframe needs -0.03 of aileron, wings level
+    f.il.link.yoke = (0.0, trim)            # the pilot's hand holds it
+    f.step(3.0)
+    assert abs(f.il.air.bank) < 0.5 and abs(f.il.air.p) < 0.2
+    f.engage()
+    for i in range(15):                     # the hand ramps out over 1.5 s
+        f.il.link.yoke = (0.0, trim * (1.0 - (i + 1) / 15.0))
+        f.step(0.1)
+    f.step(20.0)
+    off = abs(f.il.air.bank - f.r("ILRCMD"))
+    assert off < 0.2, off
+
+
+def test_engaged_while_the_yoke_holds_pitch_trim_nothing_jumps(flight):
+    """The same hand-over in pitch, as session l4's (0.12 of nose-up yoke):
+    the core's surface includes the yoke held at the engage, and X-Plane adds
+    the yoke to the servo, so the box takes what the hand still holds off its
+    servo until the hand lets go. Without that the trim is flown twice while
+    the hand ramps out: 0.13 g and 0.6 deg on the model at 0.10 of trim."""
+    from tests.sr22_surface import M_DE
+    f = flight()
+    air = f.il.air
+    trim = 0.12
+    air.m_0 -= M_DE * trim                  # the airframe now needs +0.12 more elevator
+    f.il.link.yoke = (trim, 0.0)            # the pilot's hand holds it
+    f.step(3.0)
+    p0 = air.pitch
+    assert abs(air.q) < 0.3
+    f.engage()
+    worst = load = 0.0
+    for i in range(50):                     # the hand ramps out over 2 s
+        f.il.link.yoke = (trim * max(0.0, 1.0 - (i + 1) / 20.0), 0.0)
+        f.step(0.1)
+        worst = max(worst, abs(f.il.air.pitch - p0))
+        load = max(load, abs(f.il.air.load - 1.0))
+    assert worst <= 0.5, worst
+    assert load <= 0.05, load
+
+
+def test_engaged_pulling_past_the_cores_authority_the_excess_stays_the_pilots(flight):
+    """Held past the core's 0.5 of elevator at the engage: the core's surface
+    is clamped to 0.5, so only what it absorbed comes off the servo, and the
+    pilot's excess stays on the surface while the hand holds."""
+    from tests.sr22_surface import M_DE
+    f = flight()
+    air = f.il.air
+    trim = 0.60
+    air.m_0 -= M_DE * trim
+    f.il.link.yoke = (trim, 0.0)
+    f.step(3.0)
+    p0 = air.pitch
+    f.engage()
+    worst = load = 0.0
+    for _ in range(30):                     # the hand holds 3 s
+        f.step(0.1)
+        worst = max(worst, abs(f.il.air.pitch - p0))
+        load = max(load, abs(f.il.air.load - 1.0))
+    assert worst <= 0.5, worst
+    assert load <= 0.05, load
