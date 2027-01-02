@@ -3232,7 +3232,7 @@ class Engine:
                     self._pending_msg = HDG_NO_INTERCEPT_MSG.format(hdg=wp.crs, fix=cf.id, why=why)[:64]
                     self.suspended = True
                     return self._vector_guidance()
-        return self._heading_guidance(wp)
+        return self._heading_guidance(wp, heading_true, magvar_deg)
 
     def _heading_turn_done(self, wp, heading_true, track):
         """Latch LEGPHASE_HDG_HOLD once the coded turn to the heading is no
@@ -3366,9 +3366,10 @@ class Engine:
             return True
         return None
 
-    def _heading_guidance(self, wp):
-        """Output on a heading leg (MISSHDG1): FPLCRS is the coded heading,
-        magnetic, and FPLPHASE is HEADING; FPLTURN is the coded turn while it
+    def _heading_guidance(self, wp, heading_true, magvar_deg):
+        """Output on a heading leg (MISSHDG1): FPLCRS is the coded heading
+        made true with the variation it was charted in (course_true), plus
+        the live MAGVAR, as every leg publishes it; FPLPHASE is HEADING; FPLTURN is the coded turn while it
         is owed. There is no path, so the cross-track, needle, TO/FROM and
         distances are flagged failed (crs_valid keeps FPLCRS good), and no
         fix: the slot's position is only a point on the heading, so the
@@ -3378,7 +3379,10 @@ class Engine:
         return {
             "state": self._display_state(),
             "act_leg": self.act_leg,
-            "crs": wp.crs % 360.0,
+            # True plus the live MAGVAR, as every leg publishes FPLCRS: with a
+            # charted variation (FPLfCRSVAR) the heading flown is the one the
+            # engine judges, not the raw coded figure (Architecture, #908).
+            "crs": geo.wrap360(heading_true + magvar_deg),
             "xtk": 0.0,
             "cdi": 0.0,
             "tf": TF_OFF,

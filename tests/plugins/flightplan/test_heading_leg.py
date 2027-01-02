@@ -337,3 +337,16 @@ def test_a_leg_never_judged_and_not_closing_is_ended_by_the_backstop():
             break
     assert at is not None and at <= engine.HDG_JUDGE_MAX_S + engine.HDG_CLOSING_S + 5, at
     assert out["msg"] == "HDG 340 NO INTERCEPT BZM: DIVERGING"
+
+
+def test_the_published_heading_is_the_one_the_engine_judges_with_a_charted_variation():
+    # FPLfCRSVAR 9.0 W against a live MAGVAR of 6.0 W: the coded 340 is made
+    # true with 9 (331 true), and FPLCRS is that true heading plus the live
+    # MAGVAR (337), as every leg publishes it, so NAV flies what the engine
+    # judges the intercept from.
+    wps, segments = khky(crsvar="9.0")
+    leg = Leg(wps, segments, track=331.0)
+    assert leg.out["phase"] == "HEADING"
+    assert abs(leg.out["crs"] - 337.0) < 1e-6
+    # With no charted variation, the coded figure as before.
+    assert abs(Leg().out["crs"] - 340.0) < 1e-6
