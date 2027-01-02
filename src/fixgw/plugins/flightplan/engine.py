@@ -3213,7 +3213,7 @@ class Engine:
         A pilot SUSP holds it: the heading is still published, and nothing
         ends the leg until RESUME."""
         wp = self.route[self.act_leg - 1]
-        heading_true = geo.wrap360(wp.crs - magvar_deg)
+        heading_true = course_true(wp, magvar_deg)
         track = self._cycle_track
         self._heading_turn_done(wp, heading_true, track)
         if not self.suspended:
@@ -3313,8 +3313,8 @@ class Engine:
         DIVERGING whatever the track (_not_closing)."""
         cf = self.route[self.act_leg]
         fix = Point.from_waypoint(cf)
-        course_true = geo.wrap360(cf.crs - magvar_deg)
-        back = Point(*geo.destination_point(fix.lat, fix.lon, geo.wrap360(course_true + 180.0), CF_VIRTUAL_FROM_NM))
+        cf_true = course_true(cf, magvar_deg)
+        back = Point(*geo.destination_point(fix.lat, fix.lon, geo.wrap360(cf_true + 180.0), CF_VIRTUAL_FROM_NM))
         to_fix = geo.along_track_distance_to_waypoint_nm(back.lat, back.lon, fix.lat, fix.lon, ac_lat, ac_lon)
         xtk = geo.cross_track_nm(back.lat, back.lon, fix.lat, fix.lon, ac_lat, ac_lon)
         prev, self._hdg_prev_xtk = self._hdg_prev_xtk, xtk
@@ -3322,7 +3322,7 @@ class Engine:
         steady = judged_track is not None
         trk = judged_track if steady else heading_true
         stalled = self._not_closing(xtk)
-        delta = (course_true - trk + 180.0) % 360.0 - 180.0     # + is a right turn onto the course
+        delta = (cf_true - trk + 180.0) % 360.0 - 180.0     # + is a right turn onto the course
         crossed = prev is not None and (prev > 0.0) != (xtk > 0.0)
         if crossed or (abs(xtk) <= HDG_JOIN_NM and abs(delta) <= HDG_JOIN_MAX_DEG):
             # On the course: joined, unless that is beyond its fix. Being
