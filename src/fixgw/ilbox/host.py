@@ -368,6 +368,7 @@ class IlBox(InnerLoop):
                 self.asked = now
             self.core.step(engage=0)
             self.engaged = False
+            self.held = None        # the next cycle re-seeds, and latches with it
             return
         # The sensors' age on the simulator's clock (doc/own_inner_loop.md
         # section 2): how far X-Plane moved between the frames the core saw.
@@ -386,7 +387,16 @@ class IlBox(InnerLoop):
         yoke = (x.get("yoke_p", 0.0), x.get("yoke_r", 0.0))
         surface_p = x.get("servo_p", 0.0) + yoke[0]
         surface_r = x.get("servo_r", 0.0) + yoke[1]
-        self.held = yoke if self.held is None else tuple(_held(h, y) for h, y in zip(self.held, yoke))
+        if self.held is None:
+            # What the seed absorbed of the yoke: the core clamps its surface
+            # to its authority, so past it the pilot's excess stays on the
+            # surface and is not taken off the servo (AERO on AER-9679: 0.60
+            # held took the surface back to 0.50, 8 deg of pitch against the hand).
+            most = (self.core.params.de_max, self.core.params.da_max)
+            servo = (x.get("servo_p", 0.0), x.get("servo_r", 0.0))
+            self.held = tuple(_held(y, _clamp(sv + y, m) - sv) for y, sv, m in zip(yoke, servo, most))
+        else:
+            self.held = tuple(_held(h, y) for h, y in zip(self.held, yoke))
         out = self.core.step(
             dt=dt, engage=1, pitch_cmd=pitch, bank_cmd=bank,
             theta=x.get("pitch", math.nan), phi=x.get("roll", math.nan), att_age=age,

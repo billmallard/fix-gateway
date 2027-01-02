@@ -435,3 +435,25 @@ def test_engaged_while_the_yoke_holds_pitch_trim_nothing_jumps(flight):
         load = max(load, abs(f.il.air.load - 1.0))
     assert worst <= 0.5, worst
     assert load <= 0.05, load
+
+
+def test_engaged_pulling_past_the_cores_authority_the_excess_stays_the_pilots(flight):
+    """Held past the core's 0.5 of elevator at the engage: the core's surface
+    is clamped to 0.5, so only what it absorbed comes off the servo, and the
+    pilot's excess stays on the surface while the hand holds."""
+    from tests.sr22_surface import M_DE
+    f = flight()
+    air = f.il.air
+    trim = 0.60
+    air.m_0 -= M_DE * trim
+    f.il.link.yoke = (trim, 0.0)
+    f.step(3.0)
+    p0 = air.pitch
+    f.engage()
+    worst = load = 0.0
+    for _ in range(30):                     # the hand holds 3 s
+        f.step(0.1)
+        worst = max(worst, abs(f.il.air.pitch - p0))
+        load = max(load, abs(f.il.air.load - 1.0))
+    assert worst <= 0.5, worst
+    assert load <= 0.05, load
