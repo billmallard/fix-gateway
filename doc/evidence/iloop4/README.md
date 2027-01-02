@@ -1,10 +1,52 @@
-# ILOOP4: the lateral steps on ArduPlane and on our own core, in one session (kit)
+# ILOOP4: the lateral steps on ArduPlane and on our own core, in one session
 
 Backlog item ILOOP4 (fix-gateway#760, board AER-9634). The definition of done asks for one X-Plane
 session against ArduPlane: section 11's three turns (steady bank within 0.7 deg, no overshoot),
-ROLLIN1's bank-trace tests, and a NAV fly-by turn, then Bill flies it. This directory holds the
-kit for that session. **It has not flown yet.** Until ILBOUND1 the guidance computer refused AP
-on the box (below), so the core side could not be engaged; since ILBOUND1 it can.
+ROLLIN1's bank-trace tests, and a NAV fly-by turn, then Bill flies it. Session `l4`
+(`9b23fdae095b`, 2027-01-01 23:58Z, tree 27a4db59 on dev 1cbb1795) flew every step on both sides.
+
+![Session l4: each side's bank (X-Plane) against the command it flies, from the first turn](https://raw.githubusercontent.com/billmallard/fix-gateway/SHA_PLACEHOLDER/doc/evidence/iloop4/l4/bank.png)
+
+## Results: l4 (`l4/table.md`, from `analyze.py`; the figure from `plot.py`)
+
+| Step | Yardstick | ArduPlane SITL (`ours`) | our core (the box) |
+|---|---|---|---|
+| `HDG` +60 | 0.7 deg, no overshoot, 50 ft | command held under 5 s, so no steady bank to judge; 0 past the bug; 8 ft | **bank 0.97 deg past the command** (19.5 on 18.6); 0 past; 2 ft |
+| `HDG` -90 | as above | within 0.06 deg; 0 past; 5 ft | within 0.29 deg; 0 past; 1 ft |
+| `HDG` +90 | as above | within 0.12 deg; 0 past; 7 ft | within 0.59 deg; 0 past; 1 ft |
+| roll rate in the three turns | 6.0 deg/s at most | 5.0 to 5.2 deg/s; roll-in 3.9 to 4.5 s | 5.1 to 5.2 deg/s; roll-in 3.5 to 3.6 s |
+| reversal, bug 60 deg the other way | through level, 6.0 deg/s at most | 5.8 deg/s; through level | 5.2 deg/s; through level |
+| LVL from a turn | faster than 10 deg/s | 17.3 deg/s, level in 1.0 s | 12.2 deg/s, level in 2.0 s |
+| NAV, 60 deg right fly-by | never lost | leg in 0.003 nm; through the fly-by 0.034 nm; bank 18.4 | leg in 0.009 nm; through the fly-by 0.041 nm; bank 19.0 |
+
+- **Our core meets the yardstick in two of the three turns.** In all of them it holds the bank slightly
+  past its command, in both directions: 0.97 deg in the first turn, 0.29 and 0.59 in the next two,
+  0.5 in the reversal. The first turn began about 25 s after the engage. The miss is steady, with
+  no overshoot, and it shrinks as the core's roll-trim integrator (ILOOP3's tune, 50 s slower than
+  its proportional gain) winds against the SR22's roll tendency. ILOOP2 and ILOOP3 flew the turns
+  after minutes of VS steps, and stayed within 0.43 to 0.55 deg. This session did not re-fly with
+  a longer settle to hide it.
+- **Both sides roll at the guidance computer's 5 deg/s** (ROLLIN1), LVL at the full rate, and fly
+  the fly-by within 0.04 nm, never losing NAV.
+- ArduPlane's `APMSG` carried "VS mistrack: -687 fpm diverging from -1800" at the air start, and
+  "NAV lost: past the last waypoint" after its plan's last leg. Neither was in a judged step.
+- The throttle axis read 0.50 at GO and was held at 0.60 for both sides (about 108 KIAS).
+- The box's bounds log "command clipped: roll rate" about every cycle in a roll. Its 50 Hz cycle
+  meets the guidance computer's 10 Hz command steps (0.5 deg each at 5 deg/s), and `Bounds`' 10
+  deg/s slew holds each step to 0.2 deg for one cycle. The bank command is unaffected, but the log
+  says a clip each time: a note for ILRATE2's pass over `Bounds`.
+
+## The runs
+
+| Run | Session | Result |
+|---|---|---|
+| `l1` | `c24a4e7e8c6e` | xplane-bench's own setup timed out talking to X-Plane (a cold start); never held |
+| `l2/` | `590c30e3eee1` | ArduPlane `FINISHED`. At the hand-over the yoke let go 2 s before the box had the servo entry; the out-of-trim SR22 pitched to -6.7 deg and -1,600 fpm, and the core let go "Air data lost" in the recovery. The kit now hands over with no gap (27a4db59) |
+| `l3/` | `aca77ac5f572` | ArduPlane `FINISHED`; the hand-over clean. 33 s into the first turn X-Plane stalled 2.6 s of wall time (0.7 s of its own; a gap in every socket, `truth.jsonl.gz`), the box let go on its 1 s link loss as designed, and the guidance computer disconnected "X-Plane link lost" |
+| `l4/` | `9b23fdae095b` | **Both sides `FINISHED`** |
+
+After `l4` the bench lock was held by another run, so the kit's restore of the bench's flight plan
+timed out; a restore queued on the Beelink puts it back when the lock frees (AER-9634).
 
 ## The kit
 

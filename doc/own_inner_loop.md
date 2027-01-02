@@ -243,6 +243,12 @@ What was left of its scope once roll had moved to the core:
   `OWNATT` declared on the bench. The session's kit is `doc/evidence/iloop4/`: ArduPlane on the
   bench's `ours` position, then the core beside a private gateway, with ROLLIN1's roll-rate
   traces and a NAV fly-by.
+- **The session, as flown** (`doc/evidence/iloop4/`, session `l4`, 2027-01-01): ArduPlane and then
+  our core flew the three turns, a reversal, LVL from a turn and a NAV fly-by in one X-Plane
+  session. Both rolled at 5 deg/s, LVL at the full rate, and flew the fly-by within 0.04 nm. Our
+  core held each turn's bank 0.3 to 1.0 deg past the command, in both directions, largest in the
+  first turn 25 s after the engage (0.97 against the yardstick's 0.7), shrinking as its roll-trim
+  integrator wound; the other two turns met it. No overshoot in any. Bill's flight is the last line.
 - **ILBOUND1, as built.** The box runs 9.11's items 1 and 2 through the shared `Bounds` on its
   own read of X-Plane (altimeter, VSI, true heading and track, TAS, and `local_vy` as the
   air-data check's reference) before the core, and lets go on a bound's trip. The core's pitch

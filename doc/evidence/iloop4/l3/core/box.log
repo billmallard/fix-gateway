@@ -1,0 +1,53 @@
+2027-01-01 23:45:53,001 ilbox INFO ilbox: the core is built; simulators only; gains {"k_t": 0.13170515055611634, "k_q": 0.017752312908740905, "k_ti": 0.032926287639029085, "k_turn": 0.17240919447360442, "k_phi": 0.021629510782849044, "k_p": 0.0, "k_pi": 0.0004325902156569809, "v_ref_kias": 129.8613895933711, "s_min": 0.5382865877340901, "s_max": 1.573103355166779}
+2027-01-01 23:45:54,504 ilbox INFO ilbox: inner loop: VS limits 2,500 fpm down (default), 4,000 fpm up (default)
+2027-01-01 23:45:54,504 ilbox INFO ilbox: flying X-Plane at 10.110.10.167 through its servo entry, beside the gateway at 127.0.0.1:3492
+2027-01-01 23:46:54,520 ilbox INFO ilbox: X-Plane frames 2028; gap median 20 ms, p99 40, p99.9 60, most 60; 0 at or over 200 ms
+2027-01-01 23:47:54,531 ilbox INFO ilbox: X-Plane frames 4023; gap median 20 ms, p99 40, p99.9 60, most 80; 0 at or over 200 ms
+2027-01-01 23:48:54,532 ilbox INFO ilbox: X-Plane frames 6094; gap median 20 ms, p99 40, p99.9 60, most 80; 0 at or over 200 ms
+2027-01-01 23:49:54,542 ilbox INFO ilbox: X-Plane frames 8188; gap median 20 ms, p99 40, p99.9 60, most 80; 0 at or over 200 ms
+2027-01-01 23:50:54,550 ilbox INFO ilbox: X-Plane frames 10294; gap median 20 ms, p99 40, p99.9 60, most 80; 0 at or over 200 ms
+2027-01-01 23:51:54,566 ilbox INFO ilbox: X-Plane frames 12387; gap median 20 ms, p99 40, p99.9 60, most 80; 0 at or over 200 ms
+2027-01-01 23:52:54,568 ilbox INFO ilbox: X-Plane frames 14506; gap median 20 ms, p99 40, p99.9 60, most 80; 0 at or over 200 ms
+2027-01-01 23:53:53,586 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:53:54,570 ilbox INFO ilbox: X-Plane frames 16634; gap median 20 ms, p99 40, p99.9 60, most 100; 0 at or over 200 ms
+2027-01-01 23:54:09,406 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:09,486 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:09,607 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:09,708 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:09,788 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:09,909 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:10,009 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:10,089 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:10,210 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:10,311 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:10,391 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:10,512 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:10,613 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:10,694 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:10,814 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:10,915 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:10,995 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:11,116 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:11,216 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:11,297 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:11,417 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:11,518 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:11,598 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:11,719 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:11,820 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:11,900 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:12,021 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:12,121 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:12,201 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:12,322 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:12,422 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:12,503 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:12,624 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:12,724 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:12,804 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:12,925 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:13,027 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:54:27,659 ilbox WARNING ilbox: inner loop: Commands old: flying the last
+2027-01-01 23:54:28,202 ilbox INFO ilbox: inner loop: X-Plane link lost
+2027-01-01 23:54:54,578 ilbox INFO ilbox: X-Plane frames 18569; gap median 20 ms, p99 40, p99.9 60, most 2590; 1 at or over 200 ms
+2027-01-01 23:55:11,225 ilbox INFO ilbox: X-Plane frames 18832; gap median 20 ms, p99 40, p99.9 60, most 2590; 1 at or over 200 ms
